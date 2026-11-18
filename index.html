@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070d19">
+  <title>InfraPath Pro</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%230284c7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Segoe UI,Arial,sans-serif' font-size='28' font-weight='800'%3EIP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard" aria-label="InfraPath Pro">
+        <span class="brand-mark">IP</span>
+        <span class="brand-copy"><strong>InfraPath</strong><small>PRO</small></span>
+      </a>
+      <nav class="nav-list" id="navList" aria-label="Primary navigation"></nav>
+      <button class="sidebar-collapse" id="sidebarCollapse" type="button" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">‹</button>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="mobileMenu" type="button" aria-label="Open menu">☰</button>
+        <div class="global-search" id="globalSearchWrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="globalSearch" type="search" placeholder="Search" autocomplete="off">
+          <kbd>/</kbd>
+          <div class="global-search-results" id="globalSearchResults" hidden></div>
+        </div>
+        <div class="topbar-actions">
+          <div class="timer-wrap" id="timerWrap">
+            <button class="timer-pill" id="timerButton" type="button" title="Focus Timer" aria-expanded="false">
+              <span class="timer-dot" id="timerDot" aria-hidden="true"></span>
+              <span id="timerLabel">25:00</span>
+            </button>
+            <div class="timer-popover" id="timerPopover" hidden></div>
+          </div>
+          <button class="ai-trigger-btn" id="aiButton" type="button" title="Gemini AI Mentor" aria-expanded="false">
+            <span class="ai-spark" aria-hidden="true">✦</span>
+            <span id="aiButtonLabel">Gemini</span>
+          </button>
+          <button class="icon-button" id="themeToggle" type="button" title="Toggle theme" aria-label="Toggle theme">☀</button>
+          <button class="icon-button" id="notificationButton" type="button" title="Notifications" aria-label="Notifications">♢<span class="badge-dot"></span></button>
+          <button class="profile-button" id="profileButton" type="button"><span class="avatar">UE</span><span class="profile-name" id="profileName">Learner</span></button>
+        </div>
+      </header>
+
+      <main class="content">
+        <nav id="breadcrumb" class="breadcrumb" aria-label="Breadcrumb"></nav>
+        <div id="view" class="view"></div>
+      </main>
+    </div>
+  </div>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+  <div class="ai-overlay" id="aiOverlay"></div>
+  <aside class="ai-drawer" id="aiDrawer" aria-label="Gemini AI Mentor" aria-hidden="true"></aside>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <dialog id="appDialog" class="app-dialog">
+    <form method="dialog" id="dialogForm">
+      <div class="dialog-header">
+        <h2 id="dialogTitle"></h2>
+        <button class="icon-button" id="dialogClose" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="dialogBody"></div>
+      <div class="dialog-footer">
+        <button class="btn btn-secondary" id="dialogCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="dialogSave" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
