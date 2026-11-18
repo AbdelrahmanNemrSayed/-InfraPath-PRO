@@ -2,14 +2,24 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#070d19">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0284c7">
+  <meta name="description" content="InfraPath Pro — Bilingual offline-first learning workspace and engineering toolkit for a 12-month Infrastructure & Network Engineer roadmap.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="InfraPath Pro">
   <title>InfraPath Pro</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2306b6d4'/%3E%3Cstop offset='100%25' stop-color='%230284c7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='Segoe UI,Arial,sans-serif' font-size='28' font-weight='800'%3EIP%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
+  <a class="skip-link" id="skipLink" href="#mainContent">Skip to main content</a>
+  <div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden></div>
+
   <div class="app-shell" id="appShell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#dashboard" aria-label="InfraPath Pro">
@@ -30,6 +40,10 @@
           <div class="global-search-results" id="globalSearchResults" hidden></div>
         </div>
         <div class="topbar-actions">
+          <button class="install-btn" id="installAppBtn" type="button" title="Install App" hidden>
+            <span aria-hidden="true">⬇</span>
+            <span id="installAppLabel">Install App</span>
+          </button>
           <div class="timer-wrap" id="timerWrap">
             <button class="timer-pill" id="timerButton" type="button" title="Focus Timer" aria-expanded="false">
               <span class="timer-dot" id="timerDot" aria-hidden="true"></span>
@@ -47,12 +61,14 @@
         </div>
       </header>
 
-      <main class="content">
+      <main class="content" id="mainContent" tabindex="-1">
         <nav id="breadcrumb" class="breadcrumb" aria-label="Breadcrumb"></nav>
         <div id="view" class="view"></div>
       </main>
     </div>
   </div>
+
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Quick navigation"></nav>
 
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
   <div class="ai-overlay" id="aiOverlay"></div>
@@ -73,6 +89,12 @@
   </dialog>
 
   <script src="js/data.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/domain.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/views.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

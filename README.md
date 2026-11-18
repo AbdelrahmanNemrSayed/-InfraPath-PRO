@@ -1,47 +1,34 @@
 # InfraPath Pro
 
-InfraPath Pro is an offline-capable, bilingual (English + Arabic RTL) learning management and engineering workspace for a **12-month Infrastructure & Network Engineer roadmap**.
+InfraPath Pro is a production-ready, cross-platform, offline-first, bilingual (English + Arabic RTL) learning workspace and engineering toolkit for a **12-month Infrastructure & Network Engineer roadmap**.
 
-## Run locally
+## Multi-Platform Support
 
-### Option 1 — Recommended (with Gemini AI Mentor backend)
+- **Windows Desktop:** Double-click **`Launch-InfraPath.bat`** (starts `server.py` and opens InfraPath Pro in standalone App Mode) or install as a Desktop PWA from Edge/Chrome.
+- **Web Browsers:** Run `python server.py` and open `http://127.0.0.1:4173`.
+- **Android Smartphones & Tablets:** Open over HTTPS (or localhost) and tap **Install App** (`manifest.webmanifest` + offline Service Worker + thumb-friendly bottom navigation bar).
+- **iOS iPhone & iPad:** Open in Safari → **Share** → **Add to Home Screen** (full `apple-touch-icon`, `viewport-fit=cover`, and `safe-area-inset` support).
+- **Native Store Packaging (Optional):** `capacitor.config.json` is pre-configured to wrap the modular web app with Capacitor (`@capacitor/core`) without UI rewrites.
 
-Set `GEMINI_API_KEY` (either in PowerShell or in a local gitignored `.env.local` file) and start the zero-dependency Python server:
+## Run Locally
 
 ```powershell
-$env:GEMINI_API_KEY="your-gemini-api-key"   # optional — omit to use Offline Prompt Copy mode
+# Optional: enable live Gemini 3.8 Flash AI Mentor (or put GEMINI_API_KEY=... in .env.local)
+$env:GEMINI_API_KEY="your-gemini-api-key"
 python server.py
+# Open http://127.0.0.1:4173
 ```
 
-Then open `http://127.0.0.1:4173`.
-
-### Option 2 — Static offline mode
-
-Open `index.html` directly or serve with:
+## Run Automated Tests
 
 ```powershell
-python -m http.server 4173
+python -m unittest discover -s tests -v
+node --test tests/test_core.mjs
 ```
 
-> In static mode (or without an API key), the **Gemini AI Mentor** drawer still works via **Copy prompt for Gemini Web**, copying your live roadmap progress and ThinkPad P50 context ready to paste into Gemini Web or a custom Gemini Gem.
+## Architecture & Security
 
-## Features
-
-- **NOC / Tech Slate** visual design in Light & Dark modes with full English (LTR) & Arabic (RTL) support
-- **12-month Infrastructure & Networking Roadmap** with interactive per-month milestone checklists
-- **Smart Next Action** dashboard banner, **Focus Timer** (topbar widget with Web Audio chime), **Study Streak**, and **12-week Activity Heatmap**
-- **Engineer Toolkit**:
-  - Offline **IPv4 Subnet / CIDR Calculator** (binary breakdown + equal subnet split table)
-  - **CLI Quick Reference** (Cisco IOS, FortiGate, PowerShell/AD, Linux/Monitoring) with 1-click copy
-  - **Flashcards & Quick Quiz** with mastery tracking and custom card creation
-- **12-Month Structured Course & Resource Catalog** filterable by Month (`1–12`), Category, and Level
-- **Gemini AI Mentor** (`gemini-3.8-flash` via Interactions API) with live learner context injection, 1-click Save as Note / Add as Task, and Offline Gemini Web prompt export
-- **Daily Tasks**, **Weekly Planner**, **Projects**, **Practical Labs** (8 labs with interactive checklists), **Notes** (CLI code blocks + `.md` export), **Certifications**, and **ThinkPad P50 Lab Environment** presets
-- **LocalStorage persistence** (`infraPathPro.v1`), JSON backup/restore, CSV export, and printable analytics
-
-## Project AI Instructions
-
-Repository-level instructions for Gemini CLI and Antigravity live in:
-- `GEMINI.md`
-- `.agents/rules/infrapath-guidelines.md`
-- `docs/AI_PLAYBOOK.md`
+- **Modular Zero-Build Frontend:** `js/data.js`, `js/i18n.js`, `js/domain.js`, `js/store.js`, `js/timer.js`, `js/ai.js`, `js/views.js`, `js/app.js`
+- **Offline PWA Layer:** `manifest.webmanifest`, `sw.js`, `assets/icons/*`
+- **Hardened Local Server (`server.py`):** Strict `127.0.0.1` loopback binding, CSP & HTTP security headers, Cross-Origin/CSRF guard on `/api/*`, sliding-window rate limiting, and sensitive file blocking
+- **Data Safety:** `infraPathPro.v1` LocalStorage persistence, automatic safety snapshots before Reset/Restore, 2 MB backup import guard, storage meter, JSON/CSV/Markdown exports

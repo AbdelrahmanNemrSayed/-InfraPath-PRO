@@ -1,0 +1,15 @@
+{
+  "appId": "com.infrapath.pro",
+  "appName": "InfraPath Pro",
+  "webDir": ".",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "automatic"
+  },
+  "android": {
+    "backgroundColor": "#070d19"
+  }
+}

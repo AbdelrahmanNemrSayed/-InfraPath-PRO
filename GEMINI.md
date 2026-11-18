@@ -16,14 +16,21 @@
 
 | File | Responsibility |
 |---|---|
-| `index.html` | Single-page application shell: sidebar (`#sidebar`), topbar (`#globalSearch`, `#timerWrap`, `#aiButton`, `#themeToggle`), main `#view`, `#aiDrawer` (Gemini AI Mentor), and shared `<dialog id="appDialog">`. |
-| `css/main.css` | Complete **NOC / Tech Slate** design system (Light + Deep Slate Dark mode), logical RTL/LTR styles, responsive breakpoints (`1100px`, `760px`, `480px`), and `@media print` rules. |
-| `js/data.js` | Static seed datasets on `window.InfraData`: `roadmap` (12 months), `projects` (8), `labs` (8), `resources` (12-month free/official courses), `certifications` (6), `cliReference` (16 commands), `flashcards` (16), and `quizQuestions` (12). |
-| `js/app.js` | All client application logic inside an IIFE: `localStorage` persistence & `normalizeState()`, bilingual `translations` (`en` / `ar`), hash router (`#dashboard`, `#roadmap`, `#tasks`, `#planner`, `#projects`, `#labs`, `#labenv`, `#toolkit`, `#notes`, `#certs`, `#resources`, `#analytics`, `#settings`), Focus Timer, IPv4 Subnet Calculator, CLI Reference, Flashcards & Quick Quiz, Study Streak & 12-week Heatmap, Notes Markdown/CLI reader, and Gemini AI Mentor UI. |
-| `server.py` | Zero-dependency Python local server (`http.server` + `urllib.request`) serving static files on `127.0.0.1:4173` plus `/api/gemini/status` and `/api/gemini/chat` proxy endpoints using `GEMINI_API_KEY`. |
-| `favicon.ico` | 32×32 NOC Cyan-Blue `IP` favicon (prevents 404s alongside inline SVG icon). |
-| `docs/AI_PLAYBOOK.md` | Deep reference: full `infraPathPro.v1` JSON schema, step-by-step extension recipes, future upgrade backlog, and copy-ready Gemini Gem system prompt. |
-| `.agents/rules/infrapath-guidelines.md` | Always-on Antigravity rules enforcing architecture, design, RTL, and Gemini API standards. |
+| `index.html` | Single-page PWA shell: Skip link, Offline banner, sidebar (`#sidebar`), topbar (`#globalSearch`, `#installAppBtn`, `#timerWrap`, `#aiButton`, `#themeToggle`), `#view`, mobile bottom nav (`#mobileBottomNav`), `#aiDrawer`, and `<dialog id="appDialog">`. |
+| `css/main.css` | Complete **NOC / Tech Slate** design system (Light + Deep Slate Dark mode), logical RTL/LTR styles, iOS/Android `env(safe-area-inset-*)`, mobile bottom nav, `prefers-reduced-motion`, and `@media print`. |
+| `js/data.js` | Static seed datasets on `window.InfraData`: `roadmap` (12 months), `projects` (8), `labs` (8), `resources` (23 curated 12-month courses), `certifications` (6), `cliReference` (16), `flashcards` (16), `quizQuestions` (12). |
+| `js/i18n.js` | Bilingual EN/AR translations (100% key parity), SVG `ICONS`, enums, and pure utilities (`esc`, `safeUrl`, `localIso`, `shiftDate`, `uid`, `translate`). |
+| `js/domain.js` | Pure testable engines: progress calculations, study streak, Smart Next Action, IPv4 Subnet/CIDR/VLSM calculator, entity validation, and cross-module search. |
+| `js/store.js` | `StorageAdapter`, `infraPathPro.v1` deep normalization, automatic safety snapshots (`infraPathPro.v1.autobackup`), 2 MB import guard, storage meter, and JSON/CSV/Markdown export. |
+| `js/timer.js` | Topbar Focus Timer controller + offline Web Audio chime. |
+| `js/ai.js` | Gemini AI Mentor drawer controller, live learner context builder, 45s timeout fetch, 1-click Save as Note/Task, and offline Gemini Web prompt copy. |
+| `js/views.js` | All 13 modular view renderers, CLI Markdown formatter, and dialog form templates with inline error banners. |
+| `js/app.js` | Lean application orchestrator: hash router, mobile bottom nav sync, event delegation, PWA `beforeinstallprompt` & Service Worker registration, and offline/online banner. |
+| `manifest.webmanifest` / `sw.js` | Production PWA manifest (shortcuts + PNG/maskable/Apple icons in `assets/icons/`) and offline-first Service Worker. |
+| `Launch-InfraPath.bat` / `launch-infrapath.ps1` | One-click Windows Desktop standalone App Mode launcher (starts `server.py` + opens Edge/Chrome `--app`). |
+| `capacitor.config.json` | Ready-to-wrap Capacitor configuration for native Android/iOS store packaging. |
+| `server.py` | Hardened zero-dependency Python local server (`127.0.0.1:4173`) with CSP/security headers, CSRF/Origin guard, sliding-window rate limiter, sensitive path blocking, and `/api/gemini/*` Interactions API proxy. |
+| `tests/test_server.py` / `tests/test_core.mjs` | Automated Python security/server tests and Node.js core domain/store/i18n unit tests. |
 
 ---
 

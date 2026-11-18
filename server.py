@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 """
-InfraPath Pro — Local Development Server & Gemini Interactions API Proxy.
+InfraPath Pro — Hardened Local Server, PWA Host & Gemini Interactions API Proxy.
 
 Runs on http://127.0.0.1:4173 using Python standard library only.
-Reads GEMINI_API_KEY from environment variables or a local `.env.local` file
-(never exposed over HTTP) and proxies requests to Gemini Interactions API
-(gemini-3.8-flash by default).
+Security controls:
+- Strict loopback binding (127.0.0.1) & disabled Windows SO_REUSEADDR double-binding
+- HTTP Security Headers (CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy)
+- Cross-Origin / CSRF guard on POST /api/* (Origin & Sec-Fetch-Site verification)
+- Sliding-window rate limiting on /api/gemini/chat
+- Strict static file allow/block rules protecting dotfiles, server.py, docs/, tests/, scripts
+- Field length bounds and Gemini Interactions API (gemini-3.8-flash default)
 """
 
+import collections
 import functools
 import json
 import os
 import sys
+import threading
+import time
 import traceback
 import urllib.error
 import urllib.request
@@ -25,6 +32,30 @@ API_REVISION = "2026-05-20"
 DEFAULT_MODEL = "gemini-3.8-flash"
 ALLOWED_MODELS = ("gemini-3.8-flash", "gemini-4-argon", "gemini-3.5-flash-lite")
 
+RATE_LIMIT_MAX_REQUESTS = 20
+RATE_LIMIT_WINDOW_SECONDS = 60
+MAX_MESSAGE_CHARS = 8000
+MAX_CONTEXT_CHARS = 8000
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "font-src 'self' data:; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+
+BLOCKED_TOP_DIRS = {"docs", "tests", "__pycache__"}
+BLOCKED_FILES = {
+    "server.py", "gemini.md", "readme.md",
+    "launch-infrapath.ps1", "launch-infrapath.bat",
+    "capacitor.config.json",
+}
+
 SYSTEM_INSTRUCTION_BASE = """You are InfraPath Pro AI Mentor, a Senior Network & Infrastructure Engineer coaching a learner through a 12-month Infrastructure & Network Engineering roadmap.
 
 Workstation & Lab Constraints:
@@ -37,6 +68,27 @@ Guidelines:
 3. Give practical, actionable steps with verification commands (e.g., show vlan brief, diagnose debug flow, Test-NetConnection) and concise troubleshooting checks.
 4. When recommending courses, prioritize free and official vendor training paths.
 """
+
+
+class SlidingWindowRateLimiter:
+    def __init__(self, max_requests: int = RATE_LIMIT_MAX_REQUESTS, window_seconds: int = RATE_LIMIT_WINDOW_SECONDS):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._lock = threading.Lock()
+        self._buckets: dict[str, collections.deque] = collections.defaultdict(collections.deque)
+
+    def allow(self, key: str, now: float | None = None) -> tuple[bool, int]:
+        ts = time.monotonic() if now is None else now
+        with self._lock:
+            q = self._buckets[key]
+            cutoff = ts - self.window_seconds
+            while q and q[0] <= cutoff:
+                q.popleft()
+            if len(q) >= self.max_requests:
+                retry_after = max(1, int(self.window_seconds - (ts - q[0])) + 1)
+                return False, retry_after
+            q.append(ts)
+            return True, 0
 
 
 def load_env_file(path: Path) -> None:
@@ -66,7 +118,6 @@ def extract_interaction_text(payload: dict) -> str:
     if isinstance(payload.get("output_text"), str) and payload["output_text"].strip():
         return payload["output_text"].strip()
 
-    # Check new steps schema (SDK >= 2.0 / Api-Revision 2026-05-20)
     steps = payload.get("steps")
     if isinstance(steps, list):
         trailing = []
@@ -74,7 +125,7 @@ def extract_interaction_text(payload: dict) -> str:
             if not isinstance(step, dict):
                 continue
             step_type = step.get("type", "")
-            if step_type == "model_output" or "content" in step:
+            if step_type == "model_output":
                 parts = step.get("content") or step.get("outputs") or []
                 if isinstance(parts, str):
                     trailing.append(parts)
@@ -86,14 +137,11 @@ def extract_interaction_text(payload: dict) -> str:
                     )
                     if chunk:
                         trailing.append(chunk)
-                if step_type == "model_output":
-                    continue
             elif trailing:
                 break
         if trailing:
             return "\n\n".join(reversed(trailing)).strip()
 
-    # Check outputs list fallback
     outputs = payload.get("outputs")
     if isinstance(outputs, list):
         texts = [
@@ -107,9 +155,28 @@ def extract_interaction_text(payload: dict) -> str:
     return ""
 
 
+def is_allowed_origin(origin: str | None, sec_fetch_site: str | None, port: int) -> bool:
+    """Reject cross-site requests to protect local API keys from CSRF/drive-by abuse."""
+    if sec_fetch_site and sec_fetch_site.strip().lower() == "cross-site":
+        return False
+    if not origin:
+        return True
+    norm = origin.strip().rstrip("/").lower()
+    allowed = {
+        f"http://127.0.0.1:{port}",
+        f"http://localhost:{port}",
+        f"http://[::1]:{port}",
+    }
+    return norm in allowed
+
+
 class InfraPathServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
     daemon_threads = True
+
+    def __init__(self, server_address, RequestHandlerClass, rate_limiter: SlidingWindowRateLimiter | None = None):
+        super().__init__(server_address, RequestHandlerClass)
+        self.rate_limiter = rate_limiter or SlidingWindowRateLimiter()
 
     def handle_error(self, request, client_address) -> None:
         print(f"[ERROR] Request from {client_address} failed:", flush=True)
@@ -118,6 +185,15 @@ class InfraPathServer(ThreadingHTTPServer):
 
 
 class InfraPathHandler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".webmanifest": "application/manifest+json; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".js": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
+    }
+
     def log_message(self, format: str, *args) -> None:
         try:
             msg = f"{self.address_string()} - - [{self.log_date_time_string()}] {format % args}\n"
@@ -127,23 +203,36 @@ class InfraPathHandler(SimpleHTTPRequestHandler):
         except Exception:
             pass
 
-    def _send_json(self, status: int, data: dict) -> None:
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Content-Security-Policy", CSP_POLICY)
+        super().end_headers()
+
+    def _send_json(self, status: int, data: dict, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(raw)
 
     def _is_blocked_path(self, path: str) -> bool:
-        norm = path.lower().strip("/")
+        norm = path.replace("\\", "/").lower().strip("/")
         segments = [seg for seg in norm.split("/") if seg]
         if not segments:
             return False
-        if any(seg.startswith(".env") or seg == ".git" or seg == "__pycache__" for seg in segments):
+        if any(seg.startswith(".") or seg == ".." for seg in segments):
             return True
-        if norm == "server.py":
+        if segments[0] in BLOCKED_TOP_DIRS:
+            return True
+        if norm in BLOCKED_FILES or segments[-1].endswith(".py") or segments[-1].endswith(".pyc"):
             return True
         return False
 
@@ -170,6 +259,21 @@ class InfraPathHandler(SimpleHTTPRequestHandler):
             self._send_json(404, {"error": "Unknown API endpoint"})
             return
 
+        port = self.server.server_address[1]
+        if not is_allowed_origin(self.headers.get("Origin"), self.headers.get("Sec-Fetch-Site"), port):
+            self._send_json(403, {"error": "Cross-origin requests are not allowed.", "code": "FORBIDDEN_ORIGIN"})
+            return
+
+        client_ip = self.client_address[0] if self.client_address else "local"
+        allowed, retry_after = self.server.rate_limiter.allow(client_ip)
+        if not allowed:
+            self._send_json(
+                429,
+                {"error": "Rate limit exceeded. Please wait before sending more messages.", "code": "RATE_LIMITED"},
+                extra_headers={"Retry-After": str(retry_after)},
+            )
+            return
+
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -188,6 +292,9 @@ class InfraPathHandler(SimpleHTTPRequestHandler):
         if not message:
             self._send_json(400, {"error": "Message is required"})
             return
+        if len(message) > MAX_MESSAGE_CHARS:
+            self._send_json(400, {"error": f"Message exceeds {MAX_MESSAGE_CHARS} characters."})
+            return
 
         api_key = get_server_api_key() or self.headers.get("X-Session-Gemini-Key", "").strip()
         if not api_key:
@@ -202,8 +309,8 @@ class InfraPathHandler(SimpleHTTPRequestHandler):
             model = DEFAULT_MODEL
 
         language = "ar" if body.get("language") == "ar" else "en"
-        context_summary = str(body.get("contextSummary", "")).strip()
-        prev_id = str(body.get("previousInteractionId", "")).strip()
+        context_summary = str(body.get("contextSummary", "")).strip()[:MAX_CONTEXT_CHARS]
+        prev_id = str(body.get("previousInteractionId", "")).strip()[:200]
 
         system_instruction = SYSTEM_INSTRUCTION_BASE
         system_instruction += f"\nActive UI Language: {'Arabic (العربية)' if language == 'ar' else 'English'}.\n"
