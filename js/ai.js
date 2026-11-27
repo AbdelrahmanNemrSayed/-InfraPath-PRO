@@ -72,9 +72,13 @@ How to Respond:
 
     async function checkStatus(notify = false) {
       try {
-        const resp = await fetch("/api/gemini/status", { cache: "no-store" });
-        if (!resp.ok) throw new Error("not-server");
-        const data = await resp.json();
+        const data = root.InfraApp.apiClient
+          ? await root.InfraApp.apiClient.get("/api/gemini/status", { timeoutMs: 8000 })
+          : await (async () => {
+              const resp = await fetch("/api/gemini/status", { cache: "no-store" });
+              if (!resp.ok) throw new Error("not-server");
+              return resp.json();
+            })();
         aiState.serverMode = Boolean(data.serverMode);
         aiState.serverConfigured = Boolean(data.configured);
         if (notify) {
@@ -106,7 +110,9 @@ How to Respond:
         { key: "aiChip1", prompt: isAr ? "اشرح لي أهم مفاهيم الشهر الحالي في خطتي بخطوات عملية وأوامر تحقق." : "Explain the core concepts of my current roadmap month with practical steps and verification commands." },
         { key: "aiChip2", prompt: isAr ? "اقترح لي مختبراً عملياً يناسب ThinkPad P50 (16GB RAM) مرتبطاً بشهري الحالي مع خطة IP وأوامر الإعداد." : "Design a ThinkPad P50-safe (16GB RAM) practical lab for my current month with IP plan and CLI commands." },
         { key: "aiChip3", prompt: isAr ? "ما أفضل كورس مجاني ورسمي لشهري الحالي وكيف أوزعه على أسبوعي؟" : "What is the best free/official course for my current month and how should I schedule it this week?" },
-        { key: "aiChip4", prompt: isAr ? "أعطني 3 أسئلة مراجعة سريعة (سؤال وجواب) في موضوعات الشهر الحالي." : "Give me 3 concise Q&A review flashcards covering my current roadmap month." }
+        { key: "aiChip4", prompt: isAr ? "أعطني 3 أسئلة مراجعة سريعة (سؤال وجواب) في موضوعات الشهر الحالي." : "Give me 3 concise Q&A review flashcards covering my current roadmap month." },
+        { key: "aiChipMockInterview", prompt: isAr ? "قم بدور محاور تقني لوظيفة Network/NOC Engineer. اسألني سؤالاً عملياً واحداً الآن وانتظر إجابتي لتقييمها." : "Act as a Senior Network/NOC Technical Interviewer. Ask me one realistic troubleshooting question now, wait for my answer, and grade it." },
+        { key: "aiChipLabGen", prompt: isAr ? "أنشئ لي ملف JSON لمعمل Free Lab في InfraPath Pro من 3 أجهزة (Router, Switch, PC) به مشكلة IP أو VLAN لأقوم بإصلاحها." : "Generate a compact InfraPath Pro Free Lab JSON topology (devices & links arrays) with 3 devices containing a realistic IP/VLAN misconfiguration to troubleshoot." }
       ];
 
       const msgsHtml = aiState.messages.length
@@ -114,9 +120,11 @@ How to Respond:
           if (m.role === "user") {
             return `<div class="ai-bubble user"><div style="white-space:pre-wrap">${esc(m.text)}</div></div>`;
           }
+          const hasLabJson = /"devices"\s*:/.test(m.text) && /"links"\s*:/.test(m.text);
           return `<div class="ai-bubble assistant">
             <div class="note-reader-body">${deps.formatNoteContentHtml(m.text)}</div>
             <div class="ai-bubble-actions">
+              ${hasLabJson ? `<button type="button" class="ai-mini-btn" style="border-color:var(--cyan);color:var(--cyan)" data-ai-import-lab="${idx}">⚡ ${esc(deps.t("aiLoadInFreeLab") || "Load in Free Lab")}</button>` : ""}
               <button type="button" class="ai-mini-btn" data-ai-save-note="${idx}">${esc(deps.t("aiSaveNote"))}</button>
               <button type="button" class="ai-mini-btn" data-ai-save-task="${idx}">${esc(deps.t("aiAddTask"))}</button>
               <button type="button" class="ai-mini-btn" data-ai-copy-msg="${idx}">${esc(deps.t("copy"))}</button>
@@ -136,7 +144,7 @@ How to Respond:
           </div>
           <div class="item-actions">
             <button type="button" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:11px" data-ai-action="new-chat">${esc(deps.t("aiNewChat"))}</button>
-            <button type="button" class="icon-button" style="width:32px;height:32px" data-ai-action="close" aria-label="${esc(deps.t("close"))}">×</button>
+            <button type="button" id="aiDrawerClose" class="icon-button" style="width:32px;height:32px" data-ai-action="close" aria-label="${esc(deps.t("close"))}">×</button>
           </div>
         </div>
         <div class="ai-status-bar">
@@ -207,27 +215,35 @@ How to Respond:
       const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timeoutId = controller ? setTimeout(() => controller.abort(), 45000) : null;
       try {
-        const headers = { "Content-Type": "application/json" };
+        const headers = {};
         const sessionKey = store.getSessionApiKey();
         if (!aiState.serverConfigured && sessionKey) headers["X-Session-Gemini-Key"] = sessionKey;
-        const resp = await fetch("/api/gemini/chat", {
-          method: "POST",
-          headers,
-          signal: controller ? controller.signal : undefined,
-          body: JSON.stringify({
-            message,
-            contextSummary: buildContext(),
-            language: deps.lang(),
-            model: deps.getState().settings.geminiModel || "gemini-3.8-flash",
-            previousInteractionId: aiState.previousInteractionId
-          })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+        const payload = {
+          message,
+          contextSummary: buildContext(),
+          language: deps.lang(),
+          model: deps.getState().settings.geminiModel || "gemini-3.8-flash",
+          previousInteractionId: aiState.previousInteractionId
+        };
+        const data = root.InfraApp.apiClient
+          ? await root.InfraApp.apiClient.post("/api/gemini/chat", payload, { headers, timeoutMs: 45000 })
+          : await (async () => {
+              const resp = await fetch("/api/gemini/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...headers },
+                signal: controller ? controller.signal : undefined,
+                body: JSON.stringify(payload)
+              });
+              const resData = await resp.json();
+              if (!resp.ok) throw new Error(resData.error || `HTTP ${resp.status}`);
+              return resData;
+            })();
         aiState.previousInteractionId = data.interactionId || "";
         aiState.messages.push({ role: "assistant", text: data.text || "" });
       } catch (err) {
-        const msg = err.name === "AbortError" ? "Request timed out (45s). Please try again." : err.message;
+        const msg = (err && (err.name === "AbortError" || err.name === "TimeoutError"))
+          ? "Request timed out (45s). Please try again."
+          : err.message;
         aiState.messages.push({ role: "assistant", text: `⚠️ ${msg}` });
         deps.toast(msg, "error");
       } finally {
@@ -248,7 +264,11 @@ How to Respond:
         title: `Gemini · ${deps.monthTitle(current)}`,
         category: "Networking",
         tags: ["Gemini", `Month-${current.month}`],
-        content: msg.text
+        subjectId: "",
+        content: msg.text,
+        createdAt: localIso(),
+        updatedAt: new Date().toISOString(),
+        notion: { pageId: "", url: "", syncStatus: "Pending", lastSyncedAt: "", lastError: "", contentHash: "" }
       });
       deps.save();
       if (deps.routeName() === "notes") deps.renderCurrent();
@@ -277,6 +297,20 @@ How to Respond:
       deps.toast(deps.t("aiSavedAsTask"), "success");
     }
 
+    function openWithPrompt(promptText, autoSend = false) {
+      openDrawer();
+      const inputEl = document.getElementById("aiPromptInput");
+      if (inputEl) {
+        inputEl.value = promptText;
+        inputEl.focus();
+      } else {
+        aiState.draft = promptText;
+      }
+      if (autoSend) {
+        sendMessage(promptText);
+      }
+    }
+
     return {
       state: aiState,
       GEMINI_GEM_SYSTEM_PROMPT,
@@ -287,6 +321,7 @@ How to Respond:
       checkStatus,
       renderDrawer,
       openDrawer,
+      openWithPrompt,
       closeDrawer,
       sendMessage,
       saveReplyAsNote,

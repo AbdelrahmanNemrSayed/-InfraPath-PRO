@@ -159,4 +159,38 @@ test("validateEntity catches invalid inputs across entities", () => {
   assert.equal(validateEntity("resource", { name: "Cisco Docs", url: "https://cisco.com" }).ok, true);
   assert.equal(validateEntity("project", { name: "Hotel LAN", progress: 150 }).ok, false);
   assert.equal(validateEntity("project", { name: "Hotel LAN", progress: 60 }).ok, true);
+  assert.equal(validateEntity("subject", { name: "X", progress: 20 }).ok, false);
+  assert.equal(validateEntity("subject", { name: "BGP Routing", progress: 45 }).ok, true);
+});
+
+test("Notion subjects, note sync metadata, and content hashing preserve backwards compatibility", () => {
+  const ctx = loadFrontendModules();
+  const { createInitialState, normalizeState } = ctx.InfraApp.store;
+  const { computeContentHash } = ctx.InfraApp.domain;
+
+  const initial = createInitialState();
+  assert.ok(Array.isArray(initial.subjects) && initial.subjects.length >= 2);
+  assert.equal(initial.notion.autoSync, true);
+  assert.equal(initial.notes[0].notion.syncStatus, "Pending");
+
+  // Legacy v1 backup without subjects or notion keys must normalize cleanly
+  const legacy = {
+    version: 1,
+    tasks: [],
+    projects: [],
+    notes: [{ id: "legacy-n1", title: "Old Note", category: "Networking", tags: ["VLAN"], content: "Trunking" }]
+  };
+  const norm = normalizeState(legacy);
+  assert.ok(Array.isArray(norm.subjects));
+  assert.equal(norm.notes[0].subjectId, "");
+  assert.equal(norm.notes[0].notion.syncStatus, "Pending");
+  assert.equal(norm.notion.autoSync, true);
+  assert.equal("access_token" in norm.notion, false);
+
+  // Content hash changes deterministically when note content changes
+  const h1 = computeContentHash({ title: "A", content: "v1" });
+  const h2 = computeContentHash({ title: "A", content: "v1" });
+  const h3 = computeContentHash({ title: "A", content: "v2" });
+  assert.equal(h1, h2);
+  assert.notEqual(h1, h3);
 });

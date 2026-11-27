@@ -211,5 +211,253 @@ window.InfraData = {
     {id:"q10",category:"Virtualization & Cloud",question:"You have a ThinkPad P50 lab host with 16 GB RAM. What is the safest maximum total RAM to allocate across concurrently running VMs?",options:["16 GB (100% of host RAM)","15.5 GB","~11–12 GB, leaving at least 4 GB free for the host OS","24 GB using dynamic memory"],answer:2,explanation:"Leaving at least 4 GB RAM for the host operating system prevents heavy SSD paging, host freezes, and VM instability."},
     {id:"q11",category:"Virtualization & Cloud",question:"Which protocol and port does Zabbix use to poll interface counters from a managed switch?",options:["HTTP on TCP 80","SNMP on UDP 161","RDP on TCP 3389","SMTP on TCP 25"],answer:1,explanation:"Standard SNMP GET/WALK queries communicate over UDP port 161 (while traps are sent to UDP port 162)."},
     {id:"q12",category:"Virtualization & Cloud",question:"Before connecting an on-premises network (192.168.10.0/24) to an Azure VNet via Site-to-Site VPN, what addressing rule MUST be satisfied?",options:["Both networks must share the exact same subnet","Address spaces must NOT overlap","Azure VNet must use public IPv4 space only","DHCP must be disabled on premises"],answer:1,explanation:"Non-overlapping RFC1918 CIDR blocks are mandatory for routing traffic cleanly across Site-to-Site VPN gateways."}
+  ],
+  automationScripts: [
+    {
+      id: "ps-ad-bulk-users",
+      title: "Bulk Active Directory User Provisioning",
+      language: "powershell",
+      category: "Active Directory",
+      description: "Imports employee records from CSV, constructs standard UPNs, assigns initial strong random passwords, and sets 'Must change password at next logon'.",
+      code: `# Bulk Active Directory User Provisioning\nImport-Module ActiveDirectory\n\n$csvPath = "C:\\IT-Admin\\NewHires.csv"\n$users = Import-Csv -Path $csvPath\n\nforeach ($u in $users) {\n    $samAccount = ($u.FirstName.Substring(0,1) + $u.LastName).ToLower()\n    $upn = "$samAccount@corp.local"\n    $plainPass = "P@ssw0rd!" + (Get-Random -Minimum 1000 -Maximum 9999)\n    $securePass = ConvertTo-SecureString $plainPass -AsPlainText -Force\n\n    $userParams = @{\n        SamAccountName        = $samAccount\n        UserPrincipalName     = $upn\n        Name                  = "$($u.FirstName) $($u.LastName)"\n        GivenName             = $u.FirstName\n        Surname               = $u.LastName\n        Department            = $u.Department\n        Title                 = $u.Title\n        Path                  = "OU=Users,OU=$($u.Department),DC=corp,DC=local"\n        AccountPassword       = $securePass\n        Enabled               = $true\n        ChangePasswordAtLogon = $true\n    }\n\n    try {\n        New-ADUser @userParams\n        Write-Host "[+] Successfully created user: $upn" -ForegroundColor Green\n    } catch {\n        Write-Warning "[-] Failed creating user $upn : $_"\n    }\n}`
+    },
+    {
+      id: "ps-ad-gpo-backup",
+      title: "Automated GPO Backup & Replication Audit",
+      language: "powershell",
+      category: "Active Directory",
+      description: "Backs up all Domain Group Policy Objects into timestamped folders and verifies domain controller replication health with repadmin.",
+      code: `# Automated GPO Backup & Active Directory Replication Health Check\nImport-Module GroupPolicy\n\n$backupDate = Get-Date -Format "yyyy-MM-dd_HHmm"\n$backupRoot = "D:\\GPO_Backups\\$backupDate"\nNew-Item -ItemType Directory -Path $backupRoot -Force | Out-Null\n\nWrite-Host ">>> Starting full domain GPO backup to $backupRoot..." -ForegroundColor Cyan\nBackup-Gpo -All -Path $backupRoot -Comment "Scheduled automated backup $backupDate"\nWrite-Host ">>> GPO Backup completed successfully." -ForegroundColor Green\n\nWrite-Host ">>> Auditing Domain Controller replication summary..." -ForegroundColor Cyan\n$replSummary = repadmin /replsummary\nWrite-Host $replSummary`
+    },
+    {
+      id: "py-netmiko-backup",
+      title: "Multi-Device Cisco / FortiGate Config Backup",
+      language: "python",
+      category: "Network Automation",
+      description: "Uses Netmiko and concurrent threads to securely connect via SSH to core switches, routers, and firewalls, pull running-configs, and save with timestamps.",
+      code: `#!/usr/bin/env python3\n"""Multi-Device Network Configuration Backup with Netmiko."""\nfrom concurrent.futures import ThreadPoolExecutor\nfrom datetime import datetime\nimport os\nfrom netmiko import ConnectHandler\n\nDEVICES = [\n    {"device_type": "cisco_ios", "host": "192.168.10.1", "username": "admin", "password": "SecretPassword123", "secret": "SecretEnable123"},\n    {"device_type": "cisco_ios", "host": "192.168.10.2", "username": "admin", "password": "SecretPassword123", "secret": "SecretEnable123"},\n    {"device_type": "fortinet",   "host": "192.168.10.254", "username": "admin", "password": "SecretPassword123"}\n]\n\nBACKUP_DIR = "./backups/" + datetime.now().strftime("%Y-%m-%d")\nos.makedirs(BACKUP_DIR, exist_ok=True)\n\ndef backup_device(dev):\n    ip = dev["host"]\n    try:\n        print(f"[*] Connecting to {ip}...")\n        net_connect = ConnectHandler(**dev)\n        if "cisco" in dev["device_type"]:\n            net_connect.enable()\n            output = net_connect.send_command("show running-config")\n        elif "fortinet" in dev["device_type"]:\n            output = net_connect.send_command("show full-configuration")\n        \n        filepath = os.path.join(BACKUP_DIR, f"{ip}_backup.cfg")\n        with open(filepath, "w") as f:\n            f.write(output)\n        net_connect.disconnect()\n        print(f"[+] Backup saved: {filepath}")\n    except Exception as e:\n        print(f"[-] Failed {ip}: {e}")\n\nif __name__ == "__main__":\n    with ThreadPoolExecutor(max_workers=5) as executor:\n        executor.map(backup_device, DEVICES)`
+    },
+    {
+      id: "sh-ubuntu-hardening",
+      title: "Ubuntu Server Baseline Security Hardening",
+      language: "bash",
+      category: "Linux & Security",
+      description: "Hardens Linux server baselines: configures UFW firewall rules, disables root SSH login, sets up fail2ban, and tunes kernel sysctl network parameters against SYN floods.",
+      code: `#!/usr/bin/env bash\n# Baseline Linux Server Security Hardening\nset -euo pipefail\n\necho ">>> [1/4] Updating packages and installing security utilities..."\napt update && apt upgrade -y\napt install -y ufw fail2ban unattended-upgrades\n\necho ">>> [2/4] Hardening SSH Configuration..."\nsed -i 's/^#PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config\nsed -i 's/^#PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config\nsed -i 's/^#MaxAuthTries.*/MaxAuthTries 3/' /etc/ssh/sshd_config\nsystemctl restart sshd\n\necho ">>> [3/4] Configuring UFW Stateful Firewall..."\nufw default deny incoming\nufw default allow outgoing\nufw allow 22/tcp comment 'SSH Management'\nufw allow 443/tcp comment 'HTTPS Service'\nufw --force enable\n\necho ">>> [4/4] Hardening sysctl network parameters..."\ncat <<EOF > /etc/sysctl.d/99-security.conf\nnet.ipv4.conf.all.rp_filter = 1\nnet.ipv4.conf.default.rp_filter = 1\nnet.ipv4.tcp_syncookies = 1\nnet.ipv4.conf.all.accept_redirects = 0\nnet.ipv4.conf.all.send_redirects = 0\nEOF\nsysctl --system\necho ">>> Linux Server Hardening Complete!"`
+    }
+  ],
+  engineeringRunbooks: [
+    {
+      id: "rb-01-core-sw-replace",
+      title: "Core Switch Replacement & VLAN Trunking SOP",
+      titleAr: "إجراء التشغيل القياسي لاستبدال المحول الرئيسي Core Switch",
+      category: "Network Operations",
+      severity: "P1 / Critical Change",
+      estimatedMinutes: 90,
+      targetSystems: "Cisco Catalyst / Layer 3 Switches",
+      summary: "Standard operating procedure for zero-data-loss hardware replacement, VLAN migration, and OSPF/HSRP convergence verification.",
+      summaryAr: "إجراء تشغيلي قياسي لاستبدال أجهزة المحولات الرئيسية بدون فقدان للبيانات، وترحيل شبكات VLAN، والتأكد من استقرار OSPF و HSRP.",
+      steps: [
+        {
+          stepNum: 1,
+          title: "Capture Pre-Cutover Diagnostic Baseline",
+          titleAr: "أخذ لقطة تشخيصية مرجعية قبل البدء",
+          command: "show running-config\nshow ip route\nshow ip ospf neighbor\nshow standby brief\nshow cdp neighbors",
+          validation: "Verify all OSPF neighbors are in FULL state and active routes are documented."
+        },
+        {
+          stepNum: 2,
+          title: "Staged Hardware Preparation & Management Provisioning",
+          titleAr: "تجهيز الجهاز البديل وبرمجة واجهة الإدارة",
+          command: "hostname Core-SW01-New\ninterface vlan 10\n ip address 10.10.10.2 255.255.255.0\n no shutdown",
+          validation: "Ensure SSH and console access are responsive before racking."
+        },
+        {
+          stepNum: 3,
+          title: "Push VLAN Database & 802.1Q Trunk Port Profiles",
+          titleAr: "تثبيت قاعدة بيانات VLAN وإعداد منافذ Trunk",
+          command: "vlan 10,20,30,40,50\ninterface range te1/1/1-4\n switchport mode trunk\n switchport trunk allowed vlan 10,20,30,40,50",
+          validation: "Confirm 'show interfaces trunk' reports trunking on all inter-switch links."
+        },
+        {
+          stepNum: 4,
+          title: "Physical Cable Migration & Port Link Up Verification",
+          titleAr: "نقل كابلات الألياف والشبكة والتأكد من صعود المنافذ",
+          command: "show interfaces status",
+          validation: "All uplink SFP+ transceivers show 'connected' with full duplex."
+        },
+        {
+          stepNum: 5,
+          title: "Verify Layer 3 Dynamic Routing & Redundancy Convergence",
+          titleAr: "التحقق من تقارب التوجيه الديناميكي وبروتوكول HSRP",
+          command: "show ip ospf neighbor\nshow standby brief\nping 10.10.30.10",
+          validation: "OSPF forms FULL state within 40 seconds; HSRP Virtual IP 10.10.10.1 responds."
+        }
+      ]
+    },
+    {
+      id: "rb-02-ransomware-ir",
+      title: "Ransomware Containment & Incident Response Runbook",
+      titleAr: "دليل الاستجابة لحوادث الفدية وعزل التهديد السيبراني",
+      category: "Incident Response",
+      severity: "P1 / Emergency",
+      estimatedMinutes: 60,
+      targetSystems: "Endpoints, File Servers, Active Directory",
+      summary: "Immediate protocol for lateral movement containment, forensic preservation, credential isolation, and clean restoration.",
+      summaryAr: "بروتوكول فوري لعزل الانتشار الجانبي للتهديد، والحفاظ على الأدلة الجنائية، وتجميد الحسابات المخترقة، والتعافي الآمن.",
+      steps: [
+        {
+          stepNum: 1,
+          title: "Network Segment Isolation (Do NOT Power Off)",
+          titleAr: "عزل القطاع الشبكي المتضرر (يُحظر إيقاف التشغيل للحفاظ على الذاكرة)",
+          command: "interface range gi1/0/1-48\n shutdown\n# On Firewall: quarantine source subnet at edge",
+          validation: "Prevent lateral spread while preserving volatile memory (RAM) for forensic triage."
+        },
+        {
+          stepNum: 2,
+          title: "Block Command & Control (C2) at Perimeter Firewall",
+          titleAr: "حظر اتصالات السيطرة والتحكم C2 على جدار الحماية",
+          command: "diagnose debug flow filter addr <malicious_ip>\nconfig firewall policy\n edit <quarantine_policy>\n set action deny",
+          validation: "Confirm zero outbound sessions toward identified threat actor IP addresses."
+        },
+        {
+          stepNum: 3,
+          title: "Active Directory Credential Freeze & Kerberos krbtgt Reset",
+          titleAr: "تجميد الحسابات المشبوهة وإعادة تعيين مفتاح Kerberos krbtgt",
+          command: "Disable-ADAccount -Identity SuspiciousUser\nReset-KrbTgtKeys.ps1",
+          validation: "Invalidate all golden/silver tickets across the domain."
+        },
+        {
+          stepNum: 4,
+          title: "Verify Offline / Immutable Backup Integrity",
+          titleAr: "التحقق من سلامة النسخ الاحتياطية غير القابلة للتعديل Immutable",
+          command: "Test-VeeamBackupIntegrity -Repo ImmutableStore",
+          validation: "Ensure target restore points are clean and unencrypted before starting recovery."
+        }
+      ]
+    },
+    {
+      id: "rb-03-ssl-cert-renewal",
+      title: "SSL/TLS Wildcard Certificate Renewal & Deployment SOP",
+      titleAr: "إجراء تجديد شهادات SSL/TLS ونشرها على الخوادم",
+      category: "Security & Infrastructure",
+      severity: "P2 / Scheduled Maintenance",
+      estimatedMinutes: 45,
+      targetSystems: "Nginx, Apache, Windows IIS, Reverse Proxies",
+      summary: "CSR generation with SAN extensions, Certificate Authority validation, bundle chaining, and automated reload.",
+      summaryAr: "توليد ملف طلب الشهادة CSR، والتحقق عبر سجلات DNS، ودمج السلسلة الوسيطة، وإعادة تحميل الخوادم بأمان.",
+      steps: [
+        {
+          stepNum: 1,
+          title: "Generate 2048-bit Private Key & CSR with SANs",
+          titleAr: "توليد المفتاح الخاص وملف الطلب CSR",
+          command: "openssl req -new -newkey rsa:2048 -nodes -keyout wildcard_corp.key -out wildcard_corp.csr",
+          validation: "Verify Common Name (*.corp.local) and Subject Alternative Names via 'openssl req -text -noout -in wildcard_corp.csr'."
+        },
+        {
+          stepNum: 2,
+          title: "Combine Intermediate CA Chain into Full Bundle",
+          titleAr: "دمج شهادة الخادم مع سلسلة الشهادات الوسيطة Intermediate",
+          command: "cat wildcard_corp.crt intermediate.crt root.crt > fullchain.pem",
+          validation: "Confirm fullchain.pem contains server cert followed by CA certificates."
+        },
+        {
+          stepNum: 3,
+          title: "Test Configuration & Gracefully Reload Web Services",
+          titleAr: "اختبار صحة التكوين وإعادة تحميل خدمات الويب",
+          command: "nginx -t && systemctl reload nginx",
+          validation: "nginx -t reports 'syntax is ok' and 'test is successful'."
+        },
+        {
+          stepNum: 4,
+          title: "Verify Live TLS Handshake & Expiry Date",
+          titleAr: "التحقق من مصافحة TLS وتاريخ انتهاء الصلاحية المباشر",
+          command: "openssl s_client -connect app.corp.local:443 -servername app.corp.local </dev/null | openssl x509 -noout -dates",
+          validation: "Verify 'notAfter' date matches the new 365-day certificate validity period."
+        }
+      ]
+    },
+    {
+      id: "rb-04-ad-forest-recovery",
+      title: "AD Domain Controller Recovery & FSMO Role Seizure Runbook",
+      titleAr: "دليل استعادة متحكم المجال والاستيلاء على أدوار FSMO",
+      category: "Active Directory",
+      severity: "P1 / Disaster Recovery",
+      estimatedMinutes: 60,
+      targetSystems: "Windows Server, AD DS, DNS",
+      summary: "Emergency recovery from catastrophic DC failure, authoritative role seizure, and orphaned metadata cleanup.",
+      summaryAr: "إجراء طارئ عند الانهيار الكامل لأحد أجهزة DC الرئيسية، والاستيلاء على أدوار FSMO، وتنظيف البيانات المعلقة.",
+      steps: [
+        {
+          stepNum: 1,
+          title: "Confirm Dead Domain Controller Unreachability",
+          titleAr: "تأكيد تعذر الوصول لمتحكم المجال المنهار نهائياً",
+          command: "Test-NetConnection -ComputerName DC01-Failed -Port 389",
+          validation: "Confirm DC01 is permanently offline before forcing role seizures."
+        },
+        {
+          stepNum: 2,
+          title: "Force Seize All 5 FSMO Roles to Surviving DC",
+          titleAr: "الاستيلاء القسري على أدوار FSMO الخمسة نحو المتحكم السليم",
+          command: "Move-ADDirectoryServerOperationMasterRole -Identity DC02-Healthy -OperationMasterRole SchemaMaster,DomainNamingMaster,PDCEmulator,RIDMaster,InfrastructureMaster -Force",
+          validation: "Run 'netdom query fsmo' and confirm DC02 owns all 5 roles."
+        },
+        {
+          stepNum: 3,
+          title: "Perform Metadata Cleanup to Purge Dead DC Object",
+          titleAr: "تنظيف بيانات وسجلات متحكم المجال القديم من قاعدة بيانات AD",
+          command: "ntdsutil\nmetadata cleanup\nremove selected server DC01-Failed",
+          validation: "Verify DC01 is removed from Active Directory Sites and Services."
+        },
+        {
+          stepNum: 4,
+          title: "Purge Stale DNS SRV Records & Verify Replication Health",
+          titleAr: "حذف سجلات DNS SRV القديمة والتحقق من صحة تكرار البيانات",
+          command: "dcdiag /v /c /d /e",
+          validation: "All dcdiag tests (Connectivity, Advertising, SysVolCheck) report PASSED."
+        }
+      ]
+    },
+    {
+      id: "rb-05-vpn-tunnels-sop",
+      title: "Branch Office IPsec VPN Tunnel Troubleshooting SOP",
+      titleAr: "إجراء تشخيص وإصلاح أعطال أنفاق IPsec VPN للفروع",
+      category: "Network & Security",
+      severity: "P2 / Service Disruption",
+      estimatedMinutes: 30,
+      targetSystems: "FortiGate, Cisco ASA, Sophos",
+      summary: "Systematic 5-step diagnostic procedure for resolving Phase 1/Phase 2 mismatches, NAT-T blocks, and routing drops.",
+      summaryAr: "إجراء تشخيصي منظم لحل أخطاء عدم تطابق Phase 1/2، وحظر منافذ NAT-T، ومشاكل توجيه الأنفاق الافتراضية.",
+      steps: [
+        {
+          stepNum: 1,
+          title: "Verify Phase 1 IKE Security Association (SA)",
+          titleAr: "التحقق من صعود مفاوضات Phase 1 IKE",
+          command: "diagnose vpn ike gateway list name <tunnel_name>",
+          validation: "State must show 'ESTABLISHED' with matching Pre-Shared Key and Diffie-Hellman Group."
+        },
+        {
+          stepNum: 2,
+          title: "Check Phase 2 Quick Mode & Traffic Selector Subnets",
+          titleAr: "فحص مطابقة شبكات المرحلة الثانية Phase 2 Subnets",
+          command: "diagnose vpn tunnel list name <tunnel_name>",
+          validation: "Confirm local subnet and remote subnet proxy-IDs match identically on both firewall endpoints."
+        },
+        {
+          stepNum: 3,
+          title: "Verify UDP 500, UDP 4500 & ESP Port Traversal",
+          titleAr: "التحقق من سماح مزود الخدمة بمنافذ IKE و NAT-T و ESP",
+          command: "diagnose sniffer packet any 'udp port 500 or udp port 4500' 4",
+          validation: "Confirm bidirectional packet exchange without ISP packet drops."
+        },
+        {
+          stepNum: 4,
+          title: "Verify Route Table & Clear Stuck Security Associations",
+          titleAr: "التأكد من توجيه حركة المرور وإعادة تهيئة النفق",
+          command: "get router info routing-table all\ndiagnose vpn ike gateway clear name <tunnel_name>",
+          validation: "Remote branch subnets point to the virtual IPsec tunnel interface and ping passes."
+        }
+      ]
+    }
   ]
 };

@@ -2,6 +2,19 @@
 .env
 .env.local
 .env.*.local
+.notion_store.json
+.notion_secret.key
+.sync_store.json
+.topologies_store.json
+.workspaces_store.json
+.vercel
+
+# Backups, build artifacts & archives
+backups/
+dist/
+*.zip
+*.db
+*.sqlite
 
 # Python cache
 __pycache__/

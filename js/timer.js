@@ -12,6 +12,10 @@
 
   function playChime(muted) {
     if (muted) return;
+    if (root.InfraApp?.audio?.playSuccessChime) {
+      root.InfraApp.audio.playSuccessChime();
+      return;
+    }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -116,6 +120,11 @@
           stopInterval();
           const preset = TIMER_PRESETS.find(p => p.id === state.presetId) || TIMER_PRESETS[0];
           playChime(deps.getState().settings.timerMuted);
+          const pill = document.getElementById("timerButton");
+          if (pill) {
+            pill.classList.add("timer-finished-flash");
+            setTimeout(() => pill.classList.remove("timer-finished-flash"), 3000);
+          }
           if (preset.isBreak) {
             deps.toast(deps.t("toastBreakDone"), "info");
           } else {
